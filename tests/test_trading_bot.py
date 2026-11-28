@@ -1,7 +1,9 @@
 import sys
 from pathlib import Path
+from typing import cast
 from unittest.mock import MagicMock, patch
 
+import numpy
 from ib_async import Option
 
 PROJECT_ROOT = Path(__file__).resolve().parent.parent
@@ -97,7 +99,6 @@ def test_select_boundary_strikes_fallback_when_outside_available_strikes() -> No
     assert call_strike == 5100.0
 
 
-# AI-GENERATED TEST
 def test_find_openable_expirations_and_open_position() -> None:
     instrument = Instrument("SPX", "CBOE", "USD")
     bot = TradingBot(
@@ -144,7 +145,6 @@ def test_find_openable_expirations_and_open_position() -> None:
         assert position.expiration_date == "20991119"
 
 
-# AI-GENERATED TEST
 def test_find_openable_expirations_skips_when_position_already_open() -> None:
     instrument = Instrument("SPX", "CBOE", "USD")
     bot = TradingBot(
@@ -165,7 +165,6 @@ def test_find_openable_expirations_skips_when_position_already_open() -> None:
         assert bot.find_openable_expirations(instrument) == []
 
 
-# AI-GENERATED TEST
 def test_find_closable_expirations_and_close_position_neutralizes_when_breached() -> (
     None
 ):
@@ -199,7 +198,6 @@ def test_find_closable_expirations_and_close_position_neutralizes_when_breached(
     assert ("SPX", "20991119") not in bot.positions
 
 
-# AI-GENERATED TEST
 def test_find_closable_expirations_disregards_expired_contract() -> None:
     instrument = Instrument("SPX", "CBOE", "USD")
     bot = TradingBot(
@@ -225,7 +223,6 @@ def test_find_closable_expirations_disregards_expired_contract() -> None:
     assert bot.client.neutralize_straddle.call_count == 0
 
 
-# AI-GENERATED TEST
 def test_recover_positions_recovers_boundary_on_restart() -> None:
     instrument = Instrument("SPX", "CBOE", "USD")
     bot = TradingBot(
@@ -280,3 +277,333 @@ def test_log_status_prints_profit_and_loss_and_count(capsys) -> None:
         captured.out.strip()
         == "Current Positions P/L: +150.25 | Total Account Value: 997702.64 | Open Positions: 1"
     )
+
+
+class SimulatedMarketClient:
+    def __init__(
+        self,
+        expiration_schedule: list[tuple[str, int]],
+        hourly_prices: dict[str, list[float]],
+    ) -> None:
+        self.expiration_schedule = expiration_schedule
+        self.hourly_prices = hourly_prices
+        self.current_hour = 0
+        self.open_positions: set[tuple[str, str]] = set()
+        self.opened_positions_log: list[tuple[str, str, int]] = []
+        self.neutralized_positions_log: list[tuple[str, str, int]] = []
+
+    def download_data(
+        self,
+        symbol: str,
+        exchange: str,
+        currency: str,
+    ) -> None:
+        return None
+
+    def get_current_price(
+        self,
+        symbol: str,
+        exchange: str,
+        currency: str,
+    ) -> float:
+        return self.hourly_prices[symbol][self.current_hour]
+
+    def get_upcoming_expirations(
+        self,
+        symbol: str,
+        exchange: str,
+        currency: str,
+    ) -> list[str]:
+        return [
+            expiration_date
+            for expiration_date, expiration_hour in self.expiration_schedule
+            if expiration_hour > self.current_hour
+        ]
+
+    def get_seconds_until_expiration(
+        self,
+        symbol: str,
+        exchange: str,
+        currency: str,
+        expiration_date: str,
+    ) -> float:
+        for scheduled_expiration_date, expiration_hour in self.expiration_schedule:
+            if scheduled_expiration_date == expiration_date:
+                remaining_hours = expiration_hour - self.current_hour
+                return float(remaining_hours * 3600)
+        return 0.0
+
+    def has_open_position(
+        self,
+        symbol: str,
+        expiration_date: str,
+    ) -> bool:
+        if (symbol, expiration_date) not in self.open_positions:
+            return False
+        for scheduled_expiration_date, expiration_hour in self.expiration_schedule:
+            if (
+                scheduled_expiration_date == expiration_date
+                and self.current_hour >= expiration_hour
+            ):
+                self.open_positions.discard((symbol, expiration_date))
+                return False
+        return True
+
+    def create_straddle(
+        self,
+        symbol: str,
+        exchange: str,
+        currency: str,
+        expiration_date: str,
+        fixed_capital_amount_dollars: float,
+        lower_price: float,
+        upper_price: float,
+    ) -> tuple[Option, Option, int]:
+        self.open_positions.add((symbol, expiration_date))
+        self.opened_positions_log.append((symbol, expiration_date, self.current_hour))
+        call_contract = Option(
+            symbol, expiration_date, upper_price, "C", exchange, currency=currency
+        )
+        put_contract = Option(
+            symbol, expiration_date, lower_price, "P", exchange, currency=currency
+        )
+        return call_contract, put_contract, 1
+
+    def is_contract_expired(
+        self,
+        contract: Option,
+    ) -> bool:
+        for scheduled_expiration_date, expiration_hour in self.expiration_schedule:
+            if scheduled_expiration_date == contract.lastTradeDateOrContractMonth:
+                is_expired = self.current_hour >= expiration_hour
+                if is_expired:
+                    position_key = (
+                        contract.symbol,
+                        contract.lastTradeDateOrContractMonth,
+                    )
+                    self.open_positions.discard(position_key)
+                return is_expired
+        return True
+
+    def neutralize_straddle(
+        self,
+        call_contract: Option,
+        put_contract: Option,
+        order_quantity: int,
+    ) -> None:
+        position_key = (
+            call_contract.symbol,
+            call_contract.lastTradeDateOrContractMonth,
+        )
+        self.open_positions.discard(position_key)
+        self.neutralized_positions_log.append(
+            (
+                call_contract.symbol,
+                call_contract.lastTradeDateOrContractMonth,
+                self.current_hour,
+            )
+        )
+
+    def fetch_open_straddle(
+        self,
+        symbol: str,
+        expiration_date: str,
+    ) -> tuple[Option, Option, int] | None:
+        return None
+
+    def get_total_unrealized_profit_and_loss(self) -> float:
+        return 0.0
+
+    def get_total_account_value(self) -> float:
+        return 1000000.0
+
+    def get_open_straddles_count(self) -> int:
+        return len(self.open_positions)
+
+    def sleep(self, seconds: float) -> None:
+        return None
+
+
+def test_property_week_uptime_deterministic_invariants() -> None:
+    instrument = Instrument("SPX", "CBOE", "USD")
+    expiration_schedule = [
+        ("20261201", 40),
+        ("20261202", 64),
+        ("20261203", 88),
+        ("20261204", 112),
+        ("20261207", 184),
+    ]
+    hourly_prices_list = [5000.0] * 168
+    hourly_prices_list[50] = 5200.0
+    hourly_prices_list[70] = 4800.0
+
+    simulated_market_client = SimulatedMarketClient(
+        expiration_schedule, {"SPX": hourly_prices_list}
+    )
+    bot = TradingBot(
+        [instrument],
+        "127.0.0.1",
+        7497,
+        10,
+        100000.0,
+        0.95,
+        0.995,
+        30.0,
+    )
+    bot.client = cast(InteractiveBrokersClient, simulated_market_client)
+
+    with patch(
+        "src.trading_bot.bayesian_inference",
+        side_effect=lambda symbol, price, coverage, decay: (
+            price - 100.0,
+            price + 100.0,
+        ),
+    ):
+        for current_hour in range(168):
+            simulated_market_client.current_hour = current_hour
+            bot.run_iteration()
+
+            assert len(bot.positions) <= 1
+            assert len(bot.positions) == len(simulated_market_client.open_positions)
+
+            for (
+                symbol,
+                expiration_date,
+            ), active_position in bot.positions.items():
+                for scheduled_date, scheduled_hour in expiration_schedule:
+                    if scheduled_date == expiration_date:
+                        assert current_hour < scheduled_hour
+
+                current_price = simulated_market_client.get_current_price(
+                    "SPX", "CBOE", "USD"
+                )
+                assert (
+                    active_position.lower_price
+                    <= current_price
+                    <= active_position.upper_price
+                )
+
+    expected_opened_positions_log = [
+        ("SPX", "20261201", 16),
+        ("SPX", "20261202", 40),
+        ("SPX", "20261203", 64),
+        ("SPX", "20261204", 88),
+        ("SPX", "20261207", 160),
+    ]
+    assert simulated_market_client.opened_positions_log == expected_opened_positions_log
+    assert len(simulated_market_client.opened_positions_log) == 5
+
+    opened_expiration_dates = [
+        expiration_date
+        for symbol, expiration_date, hour in simulated_market_client.opened_positions_log
+    ]
+    assert len(opened_expiration_dates) == len(set(opened_expiration_dates))
+
+    expected_neutralized_positions_log = [
+        ("SPX", "20261202", 50),
+        ("SPX", "20261203", 70),
+    ]
+    assert (
+        simulated_market_client.neutralized_positions_log
+        == expected_neutralized_positions_log
+    )
+
+    neutralized_expirations = {
+        expiration_date
+        for symbol, expiration_date, hour in simulated_market_client.neutralized_positions_log
+    }
+    assert "20261201" not in neutralized_expirations
+    assert "20261204" not in neutralized_expirations
+
+    assert ("SPX", "20261207") in bot.positions
+    assert len(bot.positions) == 1
+
+
+def test_property_week_uptime_randomized_invariants() -> None:
+    instrument = Instrument("SPX", "CBOE", "USD")
+    expiration_schedule = [
+        ("20261201", 40),
+        ("20261202", 64),
+        ("20261203", 88),
+        ("20261204", 112),
+        ("20261207", 184),
+    ]
+
+    for seed_index in range(15):
+        random_generator = numpy.random.default_rng(seed_index + 100)
+        random_price_increments = random_generator.normal(0.0, 15.0, 168)
+        simulated_prices = 5000.0 + numpy.cumsum(random_price_increments)
+        hourly_prices_dictionary = {"SPX": [float(price) for price in simulated_prices]}
+
+        simulated_market_client = SimulatedMarketClient(
+            expiration_schedule, hourly_prices_dictionary
+        )
+        bot = TradingBot(
+            [instrument],
+            "127.0.0.1",
+            7497,
+            10,
+            100000.0,
+            0.95,
+            0.995,
+            30.0,
+        )
+        bot.client = cast(InteractiveBrokersClient, simulated_market_client)
+
+        expected_opened_positions: list[tuple[str, str, int]] = []
+        expected_neutralized_positions: list[tuple[str, str, int]] = []
+
+        for expiration_date, expiration_hour in expiration_schedule:
+            opening_hour = expiration_hour - 24
+            if opening_hour < 168:
+                expected_opened_positions.append(("SPX", expiration_date, opening_hour))
+                initial_price = hourly_prices_dictionary["SPX"][opening_hour]
+                lower_price = initial_price - 100.0
+                upper_price = initial_price + 100.0
+
+                for check_hour in range(opening_hour + 1, min(expiration_hour, 168)):
+                    check_price = hourly_prices_dictionary["SPX"][check_hour]
+                    if check_price < lower_price or check_price > upper_price:
+                        expected_neutralized_positions.append(
+                            ("SPX", expiration_date, check_hour)
+                        )
+                        break
+
+        with patch(
+            "src.trading_bot.bayesian_inference",
+            side_effect=lambda symbol, price, coverage, decay: (
+                price - 100.0,
+                price + 100.0,
+            ),
+        ):
+            for current_hour in range(168):
+                simulated_market_client.current_hour = current_hour
+                bot.run_iteration()
+
+                assert len(bot.positions) <= 1
+                assert len(bot.positions) == len(simulated_market_client.open_positions)
+
+                for (
+                    symbol,
+                    expiration_date,
+                ), active_position in bot.positions.items():
+                    current_price = simulated_market_client.get_current_price(
+                        "SPX", "CBOE", "USD"
+                    )
+                    assert (
+                        active_position.lower_price
+                        <= current_price
+                        <= active_position.upper_price
+                    )
+
+        assert simulated_market_client.opened_positions_log == expected_opened_positions
+        assert (
+            simulated_market_client.neutralized_positions_log
+            == expected_neutralized_positions
+        )
+
+        opened_dates = [
+            expiration_date
+            for symbol, expiration_date, hour in simulated_market_client.opened_positions_log
+        ]
+        assert len(opened_dates) == len(set(opened_dates))
