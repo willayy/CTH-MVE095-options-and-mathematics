@@ -1,4 +1,5 @@
 import sys
+from datetime import datetime
 from pathlib import Path
 from typing import cast
 from unittest.mock import MagicMock, patch
@@ -271,11 +272,13 @@ def test_log_status_prints_profit_and_loss_and_count(capsys) -> None:
     bot.client.get_total_account_value.return_value = 997702.64
     bot.client.get_open_straddles_count.return_value = 1
 
-    bot.log_status()
+    with patch("src.trading_bot.datetime") as mock_datetime:
+        mock_datetime.now.return_value = datetime(2026, 12, 2, 17, 38, 0)
+        bot.log_status()
     captured = capsys.readouterr()
     assert (
         captured.out.strip()
-        == "Current Positions P/L: +150.25 | Total Account Value: 997702.64 | Open Positions: 1"
+        == "[2026-12-02 17:38:00] Current Positions P/L: +150.25 | Total Account Value: 997702.64 | Open Positions: 1"
     )
 
 
