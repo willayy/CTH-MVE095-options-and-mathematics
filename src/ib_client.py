@@ -162,6 +162,26 @@ class InteractiveBrokersClient:
 
         return call_strike, put_strike
 
+    def fetch_initial_margin_impact(self, contract: Option) -> float:
+        order_state = self.interactive_brokers.whatIfOrder(
+            contract, MarketOrder("SELL", 1, tif="DAY")
+        )
+        raw_margin_change = getattr(order_state, "initMarginChange", "")
+        if not raw_margin_change:
+            raise ValueError(
+                f"Initial margin change unavailable for {contract.symbol}."
+            )
+        margin_change = float(raw_margin_change)
+        if (
+            not math.isfinite(margin_change)
+            or margin_change <= 0.0
+            or margin_change >= 1e100
+        ):
+            raise ValueError(
+                f"Initial margin change must be positive and finite, got {margin_change}."
+            )
+        return margin_change
+
     def create_straddle(
         self,
         symbol: str,
@@ -211,14 +231,10 @@ class InteractiveBrokersClient:
         )
         self.interactive_brokers.qualifyContracts(call_contract, put_contract)
 
-        multiplier = float(getattr(call_contract, "multiplier", 100.0) or 100.0)
-        average_strike = (call_strike + put_strike) / 2.0
-        notional_value = average_strike * multiplier
-        if notional_value <= 0.0:
-            raise ValueError(
-                f"Contract notional value must be positive, got {notional_value}."
-            )
-        order_quantity = max(1, int(fixed_capital_amount_dollars / notional_value))
+        call_margin = self.fetch_initial_margin_impact(call_contract)
+        put_margin = self.fetch_initial_margin_impact(put_contract)
+        straddle_margin = call_margin + put_margin
+        order_quantity = max(1, int(fixed_capital_amount_dollars / straddle_margin))
 
         self.interactive_brokers.placeOrder(
             call_contract, MarketOrder("SELL", order_quantity, tif="DAY")
