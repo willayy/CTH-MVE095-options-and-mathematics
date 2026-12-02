@@ -1,5 +1,6 @@
 import sys
 from dataclasses import dataclass
+from datetime import datetime
 from pathlib import Path
 
 from ib_async import Option
@@ -214,11 +215,13 @@ class TradingBot:
         del self.positions[position_key]
 
     def log_status(self) -> None:
+        timestamp = datetime.now().strftime("%Y-%m-%d %H:%M:%S")
         total_profit_and_loss = self.client.get_total_unrealized_profit_and_loss()
         total_account_value = self.client.get_total_account_value()
         open_positions_count = self.client.get_open_straddles_count()
         profit_and_loss_sign = "+" if total_profit_and_loss >= 0.0 else ""
         print(
+            f"[{timestamp}] "
             f"Current Positions P/L: {profit_and_loss_sign}{total_profit_and_loss:.2f} | "
             f"Total Account Value: {total_account_value:.2f} | "
             f"Open Positions: {open_positions_count}",
