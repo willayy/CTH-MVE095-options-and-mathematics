@@ -5,7 +5,7 @@ from typing import cast
 from zoneinfo import ZoneInfo
 
 import ib_async.wrapper
-from ib_async import IB, Index, MarketOrder, Option, util
+from ib_async import IB, Bag, ComboLeg, Index, MarketOrder, Option, util
 
 if hasattr(ib_async.wrapper, "warningCodes"):
     ib_async.wrapper.warningCodes = ib_async.wrapper.warningCodes | {10349}
@@ -162,14 +162,36 @@ class InteractiveBrokersClient:
 
         return call_strike, put_strike
 
-    def fetch_initial_margin_impact(self, contract: Option) -> float:
+    def fetch_straddle_margin_impact(
+        self,
+        call_contract: Option,
+        put_contract: Option,
+    ) -> float:
+        call_leg = ComboLeg(
+            conId=call_contract.conId,
+            ratio=1,
+            action="SELL",
+            exchange=call_contract.exchange,
+        )
+        put_leg = ComboLeg(
+            conId=put_contract.conId,
+            ratio=1,
+            action="SELL",
+            exchange=put_contract.exchange,
+        )
+        straddle_contract = Bag(
+            symbol=call_contract.symbol,
+            exchange=call_contract.exchange,
+            currency=call_contract.currency,
+            comboLegs=[call_leg, put_leg],
+        )
         order_state = self.interactive_brokers.whatIfOrder(
-            contract, MarketOrder("SELL", 1, tif="DAY")
+            straddle_contract, MarketOrder("BUY", 1, tif="DAY")
         )
         raw_margin_change = getattr(order_state, "initMarginChange", "")
         if not raw_margin_change:
             raise ValueError(
-                f"Initial margin change unavailable for {contract.symbol}."
+                f"Initial margin change unavailable for {call_contract.symbol}."
             )
         margin_change = float(raw_margin_change)
         if (
@@ -231,9 +253,9 @@ class InteractiveBrokersClient:
         )
         self.interactive_brokers.qualifyContracts(call_contract, put_contract)
 
-        call_margin = self.fetch_initial_margin_impact(call_contract)
-        put_margin = self.fetch_initial_margin_impact(put_contract)
-        straddle_margin = call_margin + put_margin
+        straddle_margin = self.fetch_straddle_margin_impact(
+            call_contract, put_contract
+        )
         order_quantity = max(1, int(fixed_capital_amount_dollars / straddle_margin))
 
         self.interactive_brokers.placeOrder(

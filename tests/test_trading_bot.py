@@ -610,3 +610,49 @@ def test_property_week_uptime_randomized_invariants() -> None:
             for symbol, expiration_date, hour in simulated_market_client.opened_positions_log
         ]
         assert len(opened_dates) == len(set(opened_dates))
+
+
+# //AI-GENERATED TEST
+def test_fetch_straddle_margin_impact_queries_combined_bag() -> None:
+    client = InteractiveBrokersClient("127.0.0.1", 7497, 10)
+    client.interactive_brokers = MagicMock()
+    order_state = MagicMock()
+    order_state.initMarginChange = "5712.38"
+    client.interactive_brokers.whatIfOrder.return_value = order_state
+
+    call_contract = Option(
+        "ESTX50",
+        "20261204",
+        6325.0,
+        "C",
+        "EUREX",
+        currency="EUR",
+        conId=101,
+    )
+    put_contract = Option(
+        "ESTX50",
+        "20261204",
+        6100.0,
+        "P",
+        "EUREX",
+        currency="EUR",
+        conId=202,
+    )
+
+    margin_impact = client.fetch_straddle_margin_impact(call_contract, put_contract)
+
+    assert margin_impact == 5712.38
+    client.interactive_brokers.whatIfOrder.assert_called_once()
+    submitted_contract, submitted_order = (
+        client.interactive_brokers.whatIfOrder.call_args.args
+    )
+    assert submitted_contract.symbol == "ESTX50"
+    assert submitted_contract.exchange == "EUREX"
+    assert submitted_contract.currency == "EUR"
+    assert len(submitted_contract.comboLegs) == 2
+    assert submitted_contract.comboLegs[0].conId == 101
+    assert submitted_contract.comboLegs[0].action == "SELL"
+    assert submitted_contract.comboLegs[1].conId == 202
+    assert submitted_contract.comboLegs[1].action == "SELL"
+    assert submitted_order.action == "BUY"
+    assert submitted_order.totalQuantity == 1
