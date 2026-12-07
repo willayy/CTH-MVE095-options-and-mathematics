@@ -691,3 +691,18 @@ def test_get_current_price_raises_when_price_remains_unavailable() -> None:
 
     assert client.interactive_brokers.sleep.call_count == 20
     client.interactive_brokers.cancelMktData.assert_called_once()
+
+
+# AI-GENERATED TEST
+def test_select_boundary_strikes_rejects_non_finite_or_empty_inputs() -> None:
+    client = InteractiveBrokersClient("127.0.0.1", 7497, 10)
+    strikes = [5325.0, 6100.0, 6300.0, 6655.0]
+
+    with pytest.raises(ValueError):
+        client.select_boundary_strikes(strikes, float("nan"), float("nan"))
+
+    with pytest.raises(ValueError):
+        client.select_boundary_strikes(strikes, 6300.0, 6100.0)
+
+    with pytest.raises(ValueError):
+        client.select_boundary_strikes([], 6100.0, 6300.0)
