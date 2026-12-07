@@ -5,6 +5,7 @@ from typing import cast
 from unittest.mock import MagicMock, patch
 
 import numpy
+import pytest
 from ib_async import Option
 
 PROJECT_ROOT = Path(__file__).resolve().parent.parent
@@ -656,3 +657,20 @@ def test_fetch_straddle_margin_impact_queries_combined_bag() -> None:
     assert submitted_contract.comboLegs[1].action == "SELL"
     assert submitted_order.action == "BUY"
     assert submitted_order.totalQuantity == 1
+
+
+# AI-GENERATED TEST
+def test_get_current_price_polls_until_delayed_price_arrives() -> None:
+    client = InteractiveBrokersClient("127.0.0.1", 7497, 10)
+    client.interactive_brokers = MagicMock()
+    market_data = MagicMock()
+    market_data.marketPrice.side_effect = [float("nan"), float("nan"), 7225.41]
+    market_data.last = float("nan")
+    market_data.close = float("nan")
+    client.interactive_brokers.reqMktData.return_value = market_data
+
+    resolved_price = client.get_current_price("SPX", "CBOE", "USD")
+
+    assert resolved_price == 7225.41
+    assert client.interactive_brokers.sleep.call_count == 3
+    client.interactive_brokers.cancelMktData.assert_called_once()
