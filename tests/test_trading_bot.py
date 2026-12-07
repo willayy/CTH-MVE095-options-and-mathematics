@@ -706,3 +706,32 @@ def test_select_boundary_strikes_rejects_non_finite_or_empty_inputs() -> None:
 
     with pytest.raises(ValueError):
         client.select_boundary_strikes([], 6100.0, 6300.0)
+
+
+# AI-GENERATED TEST
+def test_fetch_straddle_margin_impact_rejects_unqualified_contracts() -> None:
+    client = InteractiveBrokersClient("127.0.0.1", 7497, 10)
+    client.interactive_brokers = MagicMock()
+    call_contract = Option(
+        "ESTX50",
+        "20261208",
+        7000.0,
+        "C",
+        "EUREX",
+        currency="EUR",
+        conId=0,
+    )
+    put_contract = Option(
+        "ESTX50",
+        "20261208",
+        5325.0,
+        "P",
+        "EUREX",
+        currency="EUR",
+        conId=202,
+    )
+
+    with pytest.raises(ValueError):
+        client.fetch_straddle_margin_impact(call_contract, put_contract)
+
+    client.interactive_brokers.whatIfOrder.assert_not_called()
