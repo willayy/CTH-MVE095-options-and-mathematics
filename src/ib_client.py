@@ -257,50 +257,54 @@ class InteractiveBrokersClient:
         matching_chains = [
             chain for chain in chains if expiration_date_string in chain.expirations
         ]
+        fallback_chain = matching_chains[0] if matching_chains else chains[0]
         selected_chain = next(
             (
                 chain
                 for chain in matching_chains
                 if chain.exchange == underlying_contract.exchange
             ),
-            matching_chains[0] if matching_chains else chains[0],
+            fallback_chain,
         )
 
+        option_query = Option(
+            underlying_contract.symbol,
+            expiration_date_string,
+            exchange=underlying_contract.exchange,
+            currency=underlying_contract.currency,
+            tradingClass=selected_chain.tradingClass,
+        )
+        contract_details = self.interactive_brokers.reqContractDetails(option_query)
+        call_contracts_by_strike = {
+            float(detail.contract.strike): cast(Option, detail.contract)
+            for detail in contract_details
+            if detail.contract is not None and detail.contract.right == "C"
+        }
+        put_contracts_by_strike = {
+            float(detail.contract.strike): cast(Option, detail.contract)
+            for detail in contract_details
+            if detail.contract is not None and detail.contract.right == "P"
+        }
+        common_strikes = (
+            call_contracts_by_strike.keys() & put_contracts_by_strike.keys()
+        )
+        available_strikes = sorted(common_strikes)
         call_strike, put_strike = self.select_boundary_strikes(
-            selected_chain.strikes, lower_price, upper_price
+            available_strikes, lower_price, upper_price
         )
-
-        call_contract = Option(
-            underlying_contract.symbol,
-            expiration_date_string,
-            call_strike,
-            "C",
-            underlying_contract.exchange,
-            currency=underlying_contract.currency,
-            tradingClass=selected_chain.tradingClass,
-        )
-        put_contract = Option(
-            underlying_contract.symbol,
-            expiration_date_string,
-            put_strike,
-            "P",
-            underlying_contract.exchange,
-            currency=underlying_contract.currency,
-            tradingClass=selected_chain.tradingClass,
-        )
-        self.interactive_brokers.qualifyContracts(call_contract, put_contract)
+        call_contract = call_contracts_by_strike[call_strike]
+        put_contract = put_contracts_by_strike[put_strike]
 
         straddle_margin = self.fetch_straddle_margin_impact(
             call_contract, put_contract
         )
-        order_quantity = max(1, int(fixed_capital_amount_dollars / straddle_margin))
+        raw_quantity = int(fixed_capital_amount_dollars / straddle_margin)
+        order_quantity = max(1, raw_quantity)
 
-        self.interactive_brokers.placeOrder(
-            call_contract, MarketOrder("SELL", order_quantity, tif="DAY")
-        )
-        self.interactive_brokers.placeOrder(
-            put_contract, MarketOrder("SELL", order_quantity, tif="DAY")
-        )
+        call_order = MarketOrder("SELL", order_quantity, tif="DAY")
+        put_order = MarketOrder("SELL", order_quantity, tif="DAY")
+        self.interactive_brokers.placeOrder(call_contract, call_order)
+        self.interactive_brokers.placeOrder(put_contract, put_order)
         return call_contract, put_contract, order_quantity
 
     def neutralize_straddle(
