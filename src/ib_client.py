@@ -199,6 +199,11 @@ class InteractiveBrokersClient:
         call_contract: Option,
         put_contract: Option,
     ) -> float:
+        if call_contract.conId <= 0 or put_contract.conId <= 0:
+            raise ValueError(
+                f"Option contracts must be qualified before margin check for "
+                f"{call_contract.symbol}."
+            )
         call_leg = ComboLeg(
             conId=call_contract.conId,
             ratio=1,
