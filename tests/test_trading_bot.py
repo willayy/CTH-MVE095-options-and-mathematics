@@ -735,3 +735,57 @@ def test_fetch_straddle_margin_impact_rejects_unqualified_contracts() -> None:
         client.fetch_straddle_margin_impact(call_contract, put_contract)
 
     client.interactive_brokers.whatIfOrder.assert_not_called()
+
+
+# AI-GENERATED TEST
+def test_create_straddle_uses_expiration_contract_details_instead_of_chain_union() -> (
+    None
+):
+    def build_detail(strike: float, right: str, contract_identifier: int) -> MagicMock:
+        detail = MagicMock()
+        detail.contract = Option(
+            "ESTX50",
+            "20261208",
+            strike,
+            right,
+            "EUREX",
+            currency="EUR",
+            tradingClass="OEXP",
+            conId=contract_identifier,
+        )
+        return detail
+
+    client = InteractiveBrokersClient("127.0.0.1", 7497, 10)
+    client.interactive_brokers = MagicMock()
+    option_chain = MagicMock()
+    option_chain.exchange = "EUREX"
+    option_chain.tradingClass = "OEXP"
+    option_chain.expirations = {"20261208", "20261218"}
+    option_chain.strikes = [5325.0, 6100.0, 6300.0, 6655.0, 7000.0]
+    client.interactive_brokers.reqSecDefOptParams.return_value = [option_chain]
+    client.interactive_brokers.reqContractDetails.return_value = [
+        build_detail(6100.0, "C", 101),
+        build_detail(6100.0, "P", 102),
+        build_detail(6655.0, "C", 201),
+        build_detail(6655.0, "P", 202),
+    ]
+    order_state = MagicMock()
+    order_state.initMarginChange = "100000.0"
+    client.interactive_brokers.whatIfOrder.return_value = order_state
+
+    call_contract, put_contract, order_quantity = client.create_straddle(
+        "ESTX50",
+        "EUREX",
+        "EUR",
+        "20261208",
+        400000.0,
+        6150.0,
+        6800.0,
+    )
+
+    assert call_contract.strike == 6655.0
+    assert call_contract.conId == 201
+    assert put_contract.strike == 6100.0
+    assert put_contract.conId == 102
+    assert order_quantity == 4
+    assert client.interactive_brokers.placeOrder.call_count == 2
