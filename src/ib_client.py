@@ -168,6 +168,18 @@ class InteractiveBrokersClient:
         lower_price: float,
         upper_price: float,
     ) -> tuple[float, float]:
+        if not strikes:
+            raise ValueError("Available option strikes must not be empty.")
+        bounds_are_valid = (
+            math.isfinite(lower_price)
+            and math.isfinite(upper_price)
+            and lower_price <= upper_price
+        )
+        if not bounds_are_valid:
+            raise ValueError(
+                f"Price bounds must be finite and ordered, got ({lower_price}, {upper_price})."
+            )
+
         eligible_put_strikes = [
             strike_price for strike_price in strikes if strike_price <= lower_price
         ]
