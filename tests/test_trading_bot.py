@@ -674,3 +674,20 @@ def test_get_current_price_polls_until_delayed_price_arrives() -> None:
     assert resolved_price == 7225.41
     assert client.interactive_brokers.sleep.call_count == 3
     client.interactive_brokers.cancelMktData.assert_called_once()
+
+
+# AI-GENERATED TEST
+def test_get_current_price_raises_when_price_remains_unavailable() -> None:
+    client = InteractiveBrokersClient("127.0.0.1", 7497, 10)
+    client.interactive_brokers = MagicMock()
+    market_data = MagicMock()
+    market_data.marketPrice.return_value = float("nan")
+    market_data.last = float("nan")
+    market_data.close = float("nan")
+    client.interactive_brokers.reqMktData.return_value = market_data
+
+    with pytest.raises(ValueError):
+        client.get_current_price("ESTX50", "EUREX", "EUR")
+
+    assert client.interactive_brokers.sleep.call_count == 20
+    client.interactive_brokers.cancelMktData.assert_called_once()
