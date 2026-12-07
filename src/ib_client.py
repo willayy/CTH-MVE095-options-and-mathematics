@@ -68,14 +68,34 @@ class InteractiveBrokersClient:
         exchange: str,
         currency: str,
     ) -> float:
+        def read_available_price() -> float | None:
+            market_price = market_data.marketPrice()
+            candidate_prices = (market_price, market_data.last, market_data.close)
+            valid_prices = (
+                float(candidate_price)
+                for candidate_price in candidate_prices
+                if candidate_price is not None
+                and math.isfinite(candidate_price)
+                and candidate_price > 0.0
+            )
+            return next(valid_prices, None)
+
+        def poll_current_price() -> float | None:
+            self.interactive_brokers.sleep(0.5)
+            return read_available_price()
+
         contract = Index(symbol, exchange, currency)
         self.interactive_brokers.qualifyContracts(contract)
         market_data = self.interactive_brokers.reqMktData(contract, "", False, False)
-        self.interactive_brokers.sleep(1.0)
-        for price in (market_data.marketPrice(), market_data.close, market_data.last):
-            if not math.isnan(price) and price > 0.0:
-                return float(price)
-        return float("nan")
+        attempt_indices = range(20)
+        sampled_prices = (poll_current_price() for attempt_index in attempt_indices)
+        valid_samples = filter(lambda price: price is not None, sampled_prices)
+        resolved_price = next(valid_samples, None)
+        self.interactive_brokers.cancelMktData(contract)
+        if resolved_price is None:
+            raise ValueError(f"Current price unavailable for {symbol}.")
+        else:
+            return resolved_price
 
     def fetch_option_chains(
         self,
