@@ -350,8 +350,10 @@ class InteractiveBrokersClient:
             )
         call_order = MarketOrder("BUY", order_quantity, tif="DAY")
         put_order = MarketOrder("BUY", order_quantity, tif="DAY")
-        self.interactive_brokers.placeOrder(call_contract, call_order)
-        self.interactive_brokers.placeOrder(put_contract, put_order)
+        call_trade = self.interactive_brokers.placeOrder(call_contract, call_order)
+        put_trade = self.interactive_brokers.placeOrder(put_contract, put_order)
+        self._wait_for_order_fill(call_trade, call_contract.symbol)
+        self._wait_for_order_fill(put_trade, put_contract.symbol)
 
     def matches_short_option(
         self,
