@@ -789,3 +789,64 @@ def test_create_straddle_uses_expiration_contract_details_instead_of_chain_union
     assert put_contract.conId == 102
     assert order_quantity == 4
     assert client.interactive_brokers.placeOrder.call_count == 2
+
+
+# AI-GENERATED TEST
+def test_fetch_open_straddle_qualifies_portfolio_contracts_missing_exchange() -> None:
+    client = InteractiveBrokersClient("127.0.0.1", 7497, 10)
+    client.interactive_brokers = MagicMock()
+    portfolio_call = Option(
+        "ESTX50",
+        "20261209",
+        6330.0,
+        "C",
+        "",
+        currency="EUR",
+        conId=301,
+    )
+    portfolio_put = Option(
+        "ESTX50",
+        "20261209",
+        6105.0,
+        "P",
+        "",
+        currency="EUR",
+        conId=302,
+    )
+    call_item = MagicMock(contract=portfolio_call, position=-5.0)
+    put_item = MagicMock(contract=portfolio_put, position=-5.0)
+    client.interactive_brokers.portfolio.return_value = [call_item, put_item]
+
+    qualified_call = Option(
+        "ESTX50",
+        "20261209",
+        6330.0,
+        "C",
+        "EUREX",
+        currency="EUR",
+        conId=301,
+    )
+    qualified_put = Option(
+        "ESTX50",
+        "20261209",
+        6105.0,
+        "P",
+        "EUREX",
+        currency="EUR",
+        conId=302,
+    )
+    client.interactive_brokers.qualifyContracts.return_value = [
+        qualified_call,
+        qualified_put,
+    ]
+
+    result = client.fetch_open_straddle("ESTX50", "20261209")
+
+    assert result is not None
+    call_contract, put_contract, order_quantity = result
+    assert call_contract.exchange == "EUREX"
+    assert put_contract.exchange == "EUREX"
+    assert order_quantity == 5
+    assert portfolio_call.exchange == ""
+    assert portfolio_put.exchange == ""
+    client.interactive_brokers.qualifyContracts.assert_called_once()
