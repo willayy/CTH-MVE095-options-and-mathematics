@@ -296,17 +296,8 @@ class InteractiveBrokersClient:
         underlying_contract, chains = self.fetch_option_chains(
             symbol, exchange, currency
         )
-        matching_chains = [
-            chain for chain in chains if expiration_date_string in chain.expirations
-        ]
-        fallback_chain = matching_chains[0] if matching_chains else chains[0]
-        selected_chain = next(
-            (
-                chain
-                for chain in matching_chains
-                if chain.exchange == underlying_contract.exchange
-            ),
-            fallback_chain,
+        selected_chain = self._select_option_chain(
+            underlying_contract, chains, expiration_date_string
         )
 
         option_query = Option(
