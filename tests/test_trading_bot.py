@@ -1036,3 +1036,28 @@ def test_neutralize_straddle_cancels_and_raises_on_order_timeout() -> None:
     client.interactive_brokers.cancelOrder.assert_called_once_with(
         pending_call_trade.order
     )
+
+
+# AI-GENERATED TEST
+def test_can_open_expiration_rejects_post_close_window_and_allows_pre_close() -> None:
+    instrument = Instrument("SPX", "CBOE", "USD")
+    bot = TradingBot(
+        [instrument],
+        "127.0.0.1",
+        7497,
+        10,
+        100000.0,
+        0.95,
+        0.995,
+        3.0,
+    )
+    bot.client = MagicMock()
+    bot.client.has_open_position.return_value = False
+
+    bot.client.get_seconds_until_expiration.return_value = 23.75 * 3600.0
+    post_close_allowed = bot.can_open_expiration(instrument, "20991119")
+    assert post_close_allowed is False
+
+    bot.client.get_seconds_until_expiration.return_value = 24.2 * 3600.0
+    pre_close_allowed = bot.can_open_expiration(instrument, "20991119")
+    assert pre_close_allowed is True
