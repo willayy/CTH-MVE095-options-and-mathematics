@@ -25,6 +25,7 @@ class InteractiveBrokersClient:
         self.port = port
         self.client_identifier = client_identifier
         self.interactive_brokers = IB()
+        self._expiration_datetimes: dict[tuple[str, str, str, str], datetime] = {}
 
     def check_connection(self) -> None:
         self.interactive_brokers.connect(
