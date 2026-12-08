@@ -772,6 +772,10 @@ def test_create_straddle_uses_expiration_contract_details_instead_of_chain_union
     order_state = MagicMock()
     order_state.initMarginChange = "100000.0"
     client.interactive_brokers.whatIfOrder.return_value = order_state
+    filled_trade = MagicMock()
+    filled_trade.isDone.return_value = True
+    filled_trade.orderStatus.status = "Filled"
+    client.interactive_brokers.placeOrder.return_value = filled_trade
 
     call_contract, put_contract, order_quantity = client.create_straddle(
         "ESTX50",
