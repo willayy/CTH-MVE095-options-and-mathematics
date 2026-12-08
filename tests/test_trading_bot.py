@@ -1,5 +1,5 @@
 import sys
-from datetime import datetime
+from datetime import datetime, timedelta, timezone
 from pathlib import Path
 from tempfile import TemporaryDirectory
 from typing import cast
@@ -1204,21 +1204,31 @@ def test_can_open_expiration_rejects_post_close_window_and_allows_pre_close() ->
 def test_get_seconds_until_expiration_selects_weekly_trading_class() -> None:
     client = InteractiveBrokersClient("127.0.0.1", 7497, 10)
     client.interactive_brokers = MagicMock()
+    current_datetime = datetime.now(timezone.utc)
+    current_date = current_datetime.date()
+    one_day_offset = timedelta(days=1)
+    tomorrow_date = current_date + one_day_offset
+    tomorrow_expiration = tomorrow_date.strftime("%Y%m%d")
     monthly_chain = MagicMock()
     monthly_chain.exchange = "CBOE"
     monthly_chain.tradingClass = "SPX"
-    monthly_chain.expirations = {"20261217", "20270115"}
+    monthly_chain.expirations = {tomorrow_expiration, "20270115"}
     weekly_chain = MagicMock()
     weekly_chain.exchange = "CBOE"
     weekly_chain.tradingClass = "SPXW"
-    weekly_chain.expirations = {"20261215", "20261216", "20261217", "20261218"}
+    weekly_chain.expirations = {
+        tomorrow_expiration,
+        "20261215",
+        "20261216",
+        "20261218",
+    }
     client.interactive_brokers.reqSecDefOptParams.return_value = [
         monthly_chain,
         weekly_chain,
     ]
     contract_details = MagicMock()
-    contract_details.realExpirationDate = "20991217"
-    contract_details.lastTradeTime = "16:00:00"
+    contract_details.realExpirationDate = tomorrow_expiration
+    contract_details.lastTradeTime = "23:59:59"
     contract_details.timeZoneId = "UTC"
     client.interactive_brokers.reqContractDetails.return_value = [contract_details]
 
@@ -1226,7 +1236,7 @@ def test_get_seconds_until_expiration_selects_weekly_trading_class() -> None:
         "SPX",
         "CBOE",
         "USD",
-        "20261217",
+        tomorrow_expiration,
     )
 
     assert seconds_until_expiration > 0.0
@@ -1236,7 +1246,7 @@ def test_get_seconds_until_expiration_selects_weekly_trading_class() -> None:
     assert submitted_contract.symbol == "SPX"
     assert submitted_contract.exchange == "CBOE"
     assert submitted_contract.currency == "USD"
-    assert submitted_contract.lastTradeDateOrContractMonth == "20261217"
+    assert submitted_contract.lastTradeDateOrContractMonth == tomorrow_expiration
     assert submitted_contract.tradingClass == "SPXW"
 
 
@@ -1315,3 +1325,59 @@ def test_create_straddle_selects_weekly_trading_class() -> None:
     assert call_contract.strike == 5100.0
     assert put_contract.strike == 4900.0
     assert order_quantity == 2
+
+
+# AI-GENERATED TEST
+def test_get_seconds_until_expiration_skips_contract_details_for_far_future() -> None:
+    client = InteractiveBrokersClient("127.0.0.1", 7497, 10)
+    client.interactive_brokers = MagicMock()
+
+    seconds_until_expiration = client.get_seconds_until_expiration(
+        "SPX",
+        "CBOE",
+        "USD",
+        "20991231",
+    )
+
+    assert seconds_until_expiration > 2 * 86400.0
+    client.interactive_brokers.reqSecDefOptParams.assert_not_called()
+    client.interactive_brokers.reqContractDetails.assert_not_called()
+
+
+# AI-GENERATED TEST
+def test_get_seconds_until_expiration_caches_near_term_contract_details() -> None:
+    client = InteractiveBrokersClient("127.0.0.1", 7497, 10)
+    client.interactive_brokers = MagicMock()
+    current_datetime = datetime.now(timezone.utc)
+    current_date = current_datetime.date()
+    one_day_offset = timedelta(days=1)
+    tomorrow_date = current_date + one_day_offset
+    tomorrow_expiration = tomorrow_date.strftime("%Y%m%d")
+    weekly_chain = MagicMock()
+    weekly_chain.exchange = "CBOE"
+    weekly_chain.tradingClass = "SPXW"
+    weekly_chain.expirations = {tomorrow_expiration}
+    client.interactive_brokers.reqSecDefOptParams.return_value = [weekly_chain]
+    contract_details = MagicMock()
+    contract_details.realExpirationDate = tomorrow_expiration
+    contract_details.lastTradeTime = "16:00:00"
+    contract_details.timeZoneId = "UTC"
+    client.interactive_brokers.reqContractDetails.return_value = [contract_details]
+
+    first_remaining_seconds = client.get_seconds_until_expiration(
+        "SPX",
+        "CBOE",
+        "USD",
+        tomorrow_expiration,
+    )
+    second_remaining_seconds = client.get_seconds_until_expiration(
+        "SPX",
+        "CBOE",
+        "USD",
+        tomorrow_expiration,
+    )
+
+    assert first_remaining_seconds > 0.0
+    assert second_remaining_seconds > 0.0
+    client.interactive_brokers.reqSecDefOptParams.assert_called_once()
+    client.interactive_brokers.reqContractDetails.assert_called_once()
