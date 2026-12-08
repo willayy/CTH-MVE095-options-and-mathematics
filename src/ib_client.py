@@ -176,14 +176,26 @@ class InteractiveBrokersClient:
         currency: str,
         expiration_date_string: str,
     ) -> float:
+        underlying_contract, chains = self.fetch_option_chains(
+            symbol, exchange, currency
+        )
+        selected_chain = self._select_option_chain(
+            underlying_contract, chains, expiration_date_string
+        )
         option_contract = Option(
-            symbol, expiration_date_string, exchange=exchange, currency=currency
+            underlying_contract.symbol,
+            expiration_date_string,
+            exchange=underlying_contract.exchange,
+            currency=underlying_contract.currency,
+            tradingClass=selected_chain.tradingClass,
         )
         expiration_datetime = self.get_expiration_datetime(option_contract)
         if expiration_datetime is None:
             return 0.0
-        current_time = datetime.now(expiration_datetime.tzinfo)
-        return (expiration_datetime - current_time).total_seconds()
+        else:
+            current_time = datetime.now(expiration_datetime.tzinfo)
+            remaining_duration = expiration_datetime - current_time
+            return remaining_duration.total_seconds()
 
     def is_contract_expired(self, contract: Option) -> bool:
         expiration_datetime = self.get_expiration_datetime(contract)
