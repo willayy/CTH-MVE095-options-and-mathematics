@@ -910,3 +910,19 @@ def test_neutralize_straddle_rejects_contracts_without_exchange() -> None:
         client.neutralize_straddle(call_contract, put_contract, 5)
 
     client.interactive_brokers.placeOrder.assert_not_called()
+
+
+# AI-GENERATED TEST
+def test_get_seconds_until_expiration_skips_contract_details_for_far_future() -> None:
+    client = InteractiveBrokersClient("127.0.0.1", 7497, 10)
+    client.interactive_brokers = MagicMock()
+
+    seconds_until_expiration = client.get_seconds_until_expiration(
+        "SPX",
+        "CBOE",
+        "USD",
+        "20991231",
+    )
+
+    assert seconds_until_expiration > 2 * 86400.0
+    client.interactive_brokers.reqContractDetails.assert_not_called()
