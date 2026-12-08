@@ -850,3 +850,34 @@ def test_fetch_open_straddle_qualifies_portfolio_contracts_missing_exchange() ->
     assert portfolio_call.exchange == ""
     assert portfolio_put.exchange == ""
     client.interactive_brokers.qualifyContracts.assert_called_once()
+
+
+# AI-GENERATED TEST
+def test_fetch_open_straddle_raises_when_contract_qualification_fails() -> None:
+    client = InteractiveBrokersClient("127.0.0.1", 7497, 10)
+    client.interactive_brokers = MagicMock()
+    portfolio_call = Option(
+        "ESTX50",
+        "20261209",
+        6330.0,
+        "C",
+        "",
+        currency="EUR",
+        conId=301,
+    )
+    portfolio_put = Option(
+        "ESTX50",
+        "20261209",
+        6105.0,
+        "P",
+        "",
+        currency="EUR",
+        conId=302,
+    )
+    call_item = MagicMock(contract=portfolio_call, position=-5.0)
+    put_item = MagicMock(contract=portfolio_put, position=-5.0)
+    client.interactive_brokers.portfolio.return_value = [call_item, put_item]
+    client.interactive_brokers.qualifyContracts.return_value = [portfolio_call]
+
+    with pytest.raises(ValueError):
+        client.fetch_open_straddle("ESTX50", "20261209")
