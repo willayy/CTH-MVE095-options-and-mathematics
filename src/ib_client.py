@@ -331,8 +331,10 @@ class InteractiveBrokersClient:
 
         call_order = MarketOrder("SELL", order_quantity, tif="DAY")
         put_order = MarketOrder("SELL", order_quantity, tif="DAY")
-        self.interactive_brokers.placeOrder(call_contract, call_order)
-        self.interactive_brokers.placeOrder(put_contract, put_order)
+        call_trade = self.interactive_brokers.placeOrder(call_contract, call_order)
+        put_trade = self.interactive_brokers.placeOrder(put_contract, put_order)
+        self._wait_for_order_fill(call_trade, symbol)
+        self._wait_for_order_fill(put_trade, symbol)
         return call_contract, put_contract, order_quantity
 
     def neutralize_straddle(
