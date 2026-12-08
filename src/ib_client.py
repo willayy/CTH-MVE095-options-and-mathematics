@@ -46,8 +46,6 @@ class InteractiveBrokersClient:
         exchange: str,
         currency: str,
     ) -> Path:
-        destination_file = DATA_DIRECTORY / f"{symbol.lower()}_daily.csv"
-        destination_file.parent.mkdir(parents=True, exist_ok=True)
         contract = Index(symbol, exchange, currency)
         self.interactive_brokers.qualifyContracts(contract)
         historical_bars = self.interactive_brokers.reqHistoricalData(
@@ -59,9 +57,17 @@ class InteractiveBrokersClient:
             useRTH=True,
             formatDate=1,
         )
+        if not historical_bars:
+            raise ValueError(f"Historical data unavailable for {symbol}.")
         data_frame = util.df(historical_bars)
-        data_frame.to_csv(destination_file, index=False)
-        return destination_file
+        if data_frame is None or data_frame.empty:
+            raise ValueError(f"Historical data unavailable for {symbol}.")
+        else:
+            lowercase_symbol = symbol.lower()
+            destination_file = DATA_DIRECTORY / f"{lowercase_symbol}_daily.csv"
+            destination_file.parent.mkdir(parents=True, exist_ok=True)
+            data_frame.to_csv(destination_file, index=False)
+            return destination_file
 
     def get_current_price(
         self,

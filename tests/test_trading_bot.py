@@ -1,6 +1,7 @@
 import sys
 from datetime import datetime
 from pathlib import Path
+from tempfile import TemporaryDirectory
 from typing import cast
 from unittest.mock import MagicMock, patch
 
@@ -957,3 +958,28 @@ def test_recover_positions_uses_distinct_strikes_without_recomputing_bounds() ->
 
     closable_expirations = trading_bot.find_closable_expirations(instrument)
     assert closable_expirations == ["20991119"]
+
+
+# AI-GENERATED TEST
+def test_download_data_raises_when_historical_bars_are_empty() -> None:
+    client = InteractiveBrokersClient("127.0.0.1", 7497, 10)
+    client.interactive_brokers = MagicMock()
+    client.interactive_brokers.reqHistoricalData.return_value = []
+    temporary_directory = TemporaryDirectory()
+    output_directory = Path(temporary_directory.name)
+    destination_file = output_directory / "estx50_daily.csv"
+    data_directory_patch = patch("src.ib_client.DATA_DIRECTORY", output_directory)
+    expected_error = pytest.raises(
+        ValueError, match=r"Historical data unavailable for ESTX50\."
+    )
+
+    with data_directory_patch, expected_error:
+        client.download_data("ESTX50", "EUREX", "EUR")
+
+    file_exists = destination_file.exists()
+    directory_entries = output_directory.iterdir()
+    created_files = list(directory_entries)
+    temporary_directory.cleanup()
+    assert file_exists is False
+    assert created_files == []
+    client.interactive_brokers.reqHistoricalData.assert_called_once()
