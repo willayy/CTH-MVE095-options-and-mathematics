@@ -314,12 +314,15 @@ class InteractiveBrokersClient:
         put_contract: Option,
         order_quantity: int,
     ) -> None:
-        self.interactive_brokers.placeOrder(
-            call_contract, MarketOrder("BUY", order_quantity, tif="DAY")
-        )
-        self.interactive_brokers.placeOrder(
-            put_contract, MarketOrder("BUY", order_quantity, tif="DAY")
-        )
+        if not call_contract.exchange or not put_contract.exchange:
+            raise ValueError(
+                f"Option contracts must specify an exchange before closing "
+                f"{call_contract.symbol}."
+            )
+        call_order = MarketOrder("BUY", order_quantity, tif="DAY")
+        put_order = MarketOrder("BUY", order_quantity, tif="DAY")
+        self.interactive_brokers.placeOrder(call_contract, call_order)
+        self.interactive_brokers.placeOrder(put_contract, put_order)
 
     def matches_short_option(
         self,
