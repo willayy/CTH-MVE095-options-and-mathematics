@@ -412,9 +412,40 @@ class InteractiveBrokersClient:
             return resolved_call, resolved_put, order_quantity
 
     def get_total_unrealized_profit_and_loss(self) -> float:
-        return sum(
-            float(item.unrealizedPNL) for item in self.interactive_brokers.portfolio()
+        def convert_item_to_base_currency(
+            portfolio_item: object,
+            exchange_rates: dict[str, float],
+        ) -> float:
+            contract = getattr(portfolio_item, "contract", None)
+            contract_currency = getattr(contract, "currency", "")
+            exchange_rate = exchange_rates.get(contract_currency, 1.0)
+            raw_profit_and_loss = getattr(portfolio_item, "unrealizedPNL")
+            item_profit_and_loss = float(raw_profit_and_loss)
+            return item_profit_and_loss * exchange_rate
+
+        account_values = self.interactive_brokers.accountValues()
+        base_tags = ("UnrealizedPnL", "$LEDGER-UnrealizedPnL")
+        base_values = (
+            float(account_value.value)
+            for account_value in account_values
+            if account_value.tag in base_tags and account_value.currency == "BASE"
         )
+        base_profit_and_loss = next(base_values, None)
+        if base_profit_and_loss is not None:
+            return base_profit_and_loss
+        else:
+            exchange_rate_tags = ("ExchangeRate", "$LEDGER-ExchangeRate")
+            exchange_rates = {
+                account_value.currency: float(account_value.value)
+                for account_value in account_values
+                if account_value.tag in exchange_rate_tags
+            }
+            portfolio_items = self.interactive_brokers.portfolio()
+            converted_values = (
+                convert_item_to_base_currency(portfolio_item, exchange_rates)
+                for portfolio_item in portfolio_items
+            )
+            return sum(converted_values)
 
     def get_open_straddles_count(self) -> int:
         return sum(
