@@ -910,3 +910,43 @@ def test_neutralize_straddle_rejects_contracts_without_exchange() -> None:
         client.neutralize_straddle(call_contract, put_contract, 5)
 
     client.interactive_brokers.placeOrder.assert_not_called()
+
+
+# AI-GENERATED TEST
+def test_get_seconds_until_expiration_selects_weekly_trading_class() -> None:
+    client = InteractiveBrokersClient("127.0.0.1", 7497, 10)
+    client.interactive_brokers = MagicMock()
+    monthly_chain = MagicMock()
+    monthly_chain.exchange = "CBOE"
+    monthly_chain.tradingClass = "SPX"
+    monthly_chain.expirations = {"20261217", "20270115"}
+    weekly_chain = MagicMock()
+    weekly_chain.exchange = "CBOE"
+    weekly_chain.tradingClass = "SPXW"
+    weekly_chain.expirations = {"20261215", "20261216", "20261217", "20261218"}
+    client.interactive_brokers.reqSecDefOptParams.return_value = [
+        monthly_chain,
+        weekly_chain,
+    ]
+    contract_details = MagicMock()
+    contract_details.realExpirationDate = "20991217"
+    contract_details.lastTradeTime = "16:00:00"
+    contract_details.timeZoneId = "UTC"
+    client.interactive_brokers.reqContractDetails.return_value = [contract_details]
+
+    seconds_until_expiration = client.get_seconds_until_expiration(
+        "SPX",
+        "CBOE",
+        "USD",
+        "20261217",
+    )
+
+    assert seconds_until_expiration > 0.0
+    client.interactive_brokers.reqContractDetails.assert_called_once()
+    request_arguments = client.interactive_brokers.reqContractDetails.call_args.args
+    submitted_contract = request_arguments[0]
+    assert submitted_contract.symbol == "SPX"
+    assert submitted_contract.exchange == "CBOE"
+    assert submitted_contract.currency == "USD"
+    assert submitted_contract.lastTradeDateOrContractMonth == "20261217"
+    assert submitted_contract.tradingClass == "SPXW"
