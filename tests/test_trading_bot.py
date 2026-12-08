@@ -910,3 +910,28 @@ def test_neutralize_straddle_rejects_contracts_without_exchange() -> None:
         client.neutralize_straddle(call_contract, put_contract, 5)
 
     client.interactive_brokers.placeOrder.assert_not_called()
+
+
+# AI-GENERATED TEST
+def test_get_total_unrealized_profit_and_loss_uses_base_ledger_value() -> None:
+    client = InteractiveBrokersClient("127.0.0.1", 7497, 10)
+    client.interactive_brokers = MagicMock()
+    euro_unrealized = MagicMock(tag="UnrealizedPnL", currency="EUR", value="100.0")
+    dollar_unrealized = MagicMock(tag="UnrealizedPnL", currency="USD", value="-50.0")
+    base_unrealized = MagicMock(
+        tag="$LEDGER-UnrealizedPnL",
+        currency="BASE",
+        value="62.5",
+    )
+    client.interactive_brokers.accountValues.return_value = [
+        euro_unrealized,
+        dollar_unrealized,
+        base_unrealized,
+    ]
+    portfolio_item = MagicMock(unrealizedPNL=999.0)
+    client.interactive_brokers.portfolio.return_value = [portfolio_item]
+
+    total_profit_and_loss = client.get_total_unrealized_profit_and_loss()
+
+    assert total_profit_and_loss == 62.5
+    client.interactive_brokers.portfolio.assert_not_called()
