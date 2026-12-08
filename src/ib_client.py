@@ -1,3 +1,4 @@
+import copy
 import math
 from datetime import datetime
 from pathlib import Path
@@ -371,15 +372,41 @@ class InteractiveBrokersClient:
         put_contract = self.find_portfolio_option(symbol, expiration_date_string, "P")
         if call_contract is None or put_contract is None:
             return None
-        order_quantity = next(
-            (
-                int(abs(item.position))
-                for item in self.interactive_brokers.portfolio()
-                if item.contract.conId == call_contract.conId
-            ),
-            0,
+        portfolio_items = self.interactive_brokers.portfolio()
+        matching_positions = (
+            abs(item.position)
+            for item in portfolio_items
+            if item.contract.conId == call_contract.conId
         )
-        return call_contract, put_contract, order_quantity
+        raw_quantity = next(matching_positions, 0)
+        order_quantity = int(raw_quantity)
+        qualified_call = copy.copy(call_contract)
+        qualified_put = copy.copy(put_contract)
+        qualified_contracts = self.interactive_brokers.qualifyContracts(
+            qualified_call, qualified_put
+        )
+        if len(qualified_contracts) != 2:
+            raise ValueError(
+                f"Failed to qualify open straddle contracts for "
+                f"{symbol} {expiration_date_string}."
+            )
+        resolved_call = cast(Option, qualified_contracts[0])
+        resolved_put = cast(Option, qualified_contracts[1])
+        contracts_are_valid = (
+            resolved_call is not None
+            and resolved_put is not None
+            and resolved_call.conId > 0
+            and resolved_put.conId > 0
+            and bool(resolved_call.exchange)
+            and bool(resolved_put.exchange)
+        )
+        if not contracts_are_valid:
+            raise ValueError(
+                f"Qualified straddle contracts missing exchange or identifier for "
+                f"{symbol} {expiration_date_string}."
+            )
+        else:
+            return resolved_call, resolved_put, order_quantity
 
     def get_total_unrealized_profit_and_loss(self) -> float:
         return sum(
