@@ -910,3 +910,50 @@ def test_neutralize_straddle_rejects_contracts_without_exchange() -> None:
         client.neutralize_straddle(call_contract, put_contract, 5)
 
     client.interactive_brokers.placeOrder.assert_not_called()
+
+
+# AI-GENERATED TEST
+def test_recover_positions_uses_distinct_strikes_without_recomputing_bounds() -> None:
+    instrument = Instrument("SPX", "CBOE", "USD")
+    trading_bot = TradingBot(
+        [instrument],
+        "127.0.0.1",
+        7497,
+        10,
+        100000.0,
+        0.95,
+        0.995,
+        3.0,
+    )
+    trading_bot.client = MagicMock()
+    trading_bot.client.get_upcoming_expirations.return_value = ["20991119"]
+    trading_bot.client.has_open_position.return_value = True
+    call_contract = Option("SPX", "20991119", 5100.0, "C", "CBOE", currency="USD")
+    put_contract = Option("SPX", "20991119", 4900.0, "P", "CBOE", currency="USD")
+    trading_bot.client.fetch_open_straddle.return_value = (
+        call_contract,
+        put_contract,
+        2,
+    )
+    trading_bot.client.is_contract_expired.return_value = False
+    trading_bot.client.get_current_price.return_value = 5150.0
+
+    bayesian_patch = patch("src.trading_bot.bayesian_inference")
+    with bayesian_patch as mock_bayesian_inference:
+        trading_bot.recover_positions(instrument)
+
+    trading_bot.client.download_data.assert_not_called()
+    trading_bot.client.get_current_price.assert_not_called()
+    mock_bayesian_inference.assert_not_called()
+    position_key = ("SPX", "20991119")
+    assert position_key in trading_bot.positions
+    recovered_position = trading_bot.positions[position_key]
+    assert recovered_position.lower_price == 4900.0
+    assert recovered_position.upper_price == 5100.0
+    assert recovered_position.call_contract == call_contract
+    assert recovered_position.put_contract == put_contract
+    assert recovered_position.order_quantity == 2
+    assert recovered_position.expiration_date == "20991119"
+
+    closable_expirations = trading_bot.find_closable_expirations(instrument)
+    assert closable_expirations == ["20991119"]
