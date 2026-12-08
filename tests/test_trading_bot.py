@@ -881,3 +881,32 @@ def test_fetch_open_straddle_raises_when_contract_qualification_fails() -> None:
 
     with pytest.raises(ValueError):
         client.fetch_open_straddle("ESTX50", "20261209")
+
+
+# AI-GENERATED TEST
+def test_neutralize_straddle_rejects_contracts_without_exchange() -> None:
+    client = InteractiveBrokersClient("127.0.0.1", 7497, 10)
+    client.interactive_brokers = MagicMock()
+    call_contract = Option(
+        "ESTX50",
+        "20261209",
+        6330.0,
+        "C",
+        "",
+        currency="EUR",
+        conId=301,
+    )
+    put_contract = Option(
+        "ESTX50",
+        "20261209",
+        6105.0,
+        "P",
+        "EUREX",
+        currency="EUR",
+        conId=302,
+    )
+
+    with pytest.raises(ValueError):
+        client.neutralize_straddle(call_contract, put_contract, 5)
+
+    client.interactive_brokers.placeOrder.assert_not_called()
