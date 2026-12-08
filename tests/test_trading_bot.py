@@ -995,3 +995,44 @@ def test_neutralize_straddle_raises_when_order_is_rejected() -> None:
         client.neutralize_straddle(call_contract, put_contract, 5)
 
     client.interactive_brokers.cancelOrder.assert_not_called()
+
+
+# AI-GENERATED TEST
+def test_neutralize_straddle_cancels_and_raises_on_order_timeout() -> None:
+    client = InteractiveBrokersClient("127.0.0.1", 7497, 10)
+    client.interactive_brokers = MagicMock()
+    call_contract = Option(
+        "ESTX50",
+        "20261209",
+        6330.0,
+        "C",
+        "EUREX",
+        currency="EUR",
+        conId=301,
+    )
+    put_contract = Option(
+        "ESTX50",
+        "20261209",
+        6105.0,
+        "P",
+        "EUREX",
+        currency="EUR",
+        conId=302,
+    )
+    pending_call_trade = MagicMock()
+    pending_call_trade.isDone.return_value = False
+    filled_put_trade = MagicMock()
+    filled_put_trade.isDone.return_value = True
+    filled_put_trade.orderStatus.status = "Filled"
+    client.interactive_brokers.placeOrder.side_effect = [
+        pending_call_trade,
+        filled_put_trade,
+    ]
+
+    with pytest.raises(RuntimeError):
+        client.neutralize_straddle(call_contract, put_contract, 5)
+
+    assert client.interactive_brokers.sleep.call_count == 60
+    client.interactive_brokers.cancelOrder.assert_called_once_with(
+        pending_call_trade.order
+    )
