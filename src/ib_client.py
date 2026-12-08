@@ -1,6 +1,6 @@
 import copy
 import math
-from datetime import datetime
+from datetime import datetime, timezone
 from pathlib import Path
 from typing import cast
 from zoneinfo import ZoneInfo
@@ -148,14 +148,36 @@ class InteractiveBrokersClient:
         currency: str,
         expiration_date_string: str,
     ) -> float:
-        option_contract = Option(
-            symbol, expiration_date_string, exchange=exchange, currency=currency
-        )
-        expiration_datetime = self.get_expiration_datetime(option_contract)
-        if expiration_datetime is None:
-            return 0.0
-        current_time = datetime.now(expiration_datetime.tzinfo)
-        return (expiration_datetime - current_time).total_seconds()
+        def compute_seconds_until_cached_expiration() -> float:
+            cache_key = (symbol, exchange, currency, expiration_date_string)
+            expiration_datetime = self._expiration_datetimes.get(cache_key)
+            if expiration_datetime is None:
+                option_contract = Option(
+                    symbol,
+                    expiration_date_string,
+                    exchange=exchange,
+                    currency=currency,
+                )
+                expiration_datetime = self.get_expiration_datetime(option_contract)
+            if expiration_datetime is None:
+                return 0.0
+            else:
+                self._expiration_datetimes[cache_key] = expiration_datetime
+                current_time = datetime.now(expiration_datetime.tzinfo)
+                remaining_duration = expiration_datetime - current_time
+                return remaining_duration.total_seconds()
+
+        parsed_expiration = datetime.strptime(expiration_date_string, "%Y%m%d")
+        expiration_date = parsed_expiration.date()
+        current_datetime = datetime.now(timezone.utc)
+        current_date = current_datetime.date()
+        date_difference = expiration_date - current_date
+        days_until_expiration = date_difference.days
+        if days_until_expiration > 2:
+            remaining_days = float(days_until_expiration)
+            return remaining_days * 86400.0
+        else:
+            return compute_seconds_until_cached_expiration()
 
     def is_contract_expired(self, contract: Option) -> bool:
         expiration_datetime = self.get_expiration_datetime(contract)
