@@ -935,3 +935,42 @@ def test_get_total_unrealized_profit_and_loss_uses_base_ledger_value() -> None:
 
     assert total_profit_and_loss == 62.5
     client.interactive_brokers.portfolio.assert_not_called()
+
+
+# AI-GENERATED TEST
+def test_get_total_unrealized_profit_and_loss_converts_mixed_currencies() -> None:
+    client = InteractiveBrokersClient("127.0.0.1", 7497, 10)
+    client.interactive_brokers = MagicMock()
+    euro_unrealized = MagicMock(tag="UnrealizedPnL", currency="EUR", value="200.0")
+    euro_rate = MagicMock(tag="$LEDGER-ExchangeRate", currency="EUR", value="0.875")
+    dollar_rate = MagicMock(tag="$LEDGER-ExchangeRate", currency="USD", value="0.75")
+    client.interactive_brokers.accountValues.return_value = [
+        euro_unrealized,
+        euro_rate,
+        dollar_rate,
+    ]
+    euro_contract = Option(
+        "ESTX50",
+        "20261209",
+        6330.0,
+        "C",
+        "EUREX",
+        currency="EUR",
+        conId=401,
+    )
+    dollar_contract = Option(
+        "SPX",
+        "20261209",
+        6000.0,
+        "C",
+        "CBOE",
+        currency="USD",
+        conId=402,
+    )
+    euro_item = MagicMock(contract=euro_contract, unrealizedPNL=200.0)
+    dollar_item = MagicMock(contract=dollar_contract, unrealizedPNL=-80.0)
+    client.interactive_brokers.portfolio.return_value = [euro_item, dollar_item]
+
+    total_profit_and_loss = client.get_total_unrealized_profit_and_loss()
+
+    assert total_profit_and_loss == 115.0
