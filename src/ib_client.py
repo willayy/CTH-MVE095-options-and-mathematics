@@ -2,7 +2,7 @@ import copy
 import math
 from datetime import datetime
 from pathlib import Path
-from typing import cast
+from typing import Any, cast
 from zoneinfo import ZoneInfo
 
 import ib_async.wrapper
@@ -113,6 +113,35 @@ class InteractiveBrokersClient:
             underlying_contract.conId,
         )
         return underlying_contract, chains
+
+    def _select_option_chain(
+        self,
+        underlying_contract: Index,
+        chains: list,
+        expiration_date_string: str,
+    ) -> Any:
+        def compute_chain_priority(chain: Any) -> tuple[int, str]:
+            expiration_count = len(chain.expirations)
+            return -expiration_count, chain.tradingClass
+
+        matching_chains = [
+            chain for chain in chains if expiration_date_string in chain.expirations
+        ]
+        expiration_chains = matching_chains if matching_chains else chains
+        exchange_matching_chains = [
+            chain
+            for chain in expiration_chains
+            if chain.exchange == underlying_contract.exchange
+        ]
+        candidate_chains = (
+            exchange_matching_chains if exchange_matching_chains else expiration_chains
+        )
+        if not candidate_chains:
+            raise ValueError(
+                f"No option chains available for {underlying_contract.symbol}."
+            )
+        else:
+            return min(candidate_chains, key=compute_chain_priority)
 
     def get_upcoming_expirations(
         self,
