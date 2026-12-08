@@ -914,3 +914,40 @@ def test_neutralize_straddle_rejects_contracts_without_exchange() -> None:
         client.neutralize_straddle(call_contract, put_contract, 5)
 
     client.interactive_brokers.placeOrder.assert_not_called()
+
+
+# AI-GENERATED TEST
+def test_neutralize_straddle_waits_until_orders_fill() -> None:
+    client = InteractiveBrokersClient("127.0.0.1", 7497, 10)
+    client.interactive_brokers = MagicMock()
+    call_contract = Option(
+        "ESTX50",
+        "20261209",
+        6330.0,
+        "C",
+        "EUREX",
+        currency="EUR",
+        conId=301,
+    )
+    put_contract = Option(
+        "ESTX50",
+        "20261209",
+        6105.0,
+        "P",
+        "EUREX",
+        currency="EUR",
+        conId=302,
+    )
+    call_trade = MagicMock()
+    call_trade.isDone.side_effect = [False, True]
+    call_trade.orderStatus.status = "Filled"
+    put_trade = MagicMock()
+    put_trade.isDone.side_effect = [False, False, True]
+    put_trade.orderStatus.status = "Filled"
+    client.interactive_brokers.placeOrder.side_effect = [call_trade, put_trade]
+
+    client.neutralize_straddle(call_contract, put_contract, 5)
+
+    assert client.interactive_brokers.placeOrder.call_count == 2
+    assert client.interactive_brokers.sleep.call_count == 3
+    client.interactive_brokers.cancelOrder.assert_not_called()
