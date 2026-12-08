@@ -242,6 +242,33 @@ class InteractiveBrokersClient:
             )
         return margin_change
 
+    def _wait_for_order_fill(self, trade: object, symbol: str) -> None:
+        def check_trade_done() -> bool:
+            check_done = getattr(trade, "isDone")
+            is_done = check_done()
+            return bool(is_done)
+
+        def poll_trade_done() -> bool:
+            self.interactive_brokers.sleep(0.5)
+            return check_trade_done()
+
+        order_is_done = check_trade_done()
+        if not order_is_done:
+            attempt_indices = range(60)
+            poll_results = (poll_trade_done() for attempt_index in attempt_indices)
+            completed_polls = filter(bool, poll_results)
+            order_is_done = next(completed_polls, False)
+        if not order_is_done:
+            order = getattr(trade, "order")
+            self.interactive_brokers.cancelOrder(order)
+            raise RuntimeError(f"Order timed out before filling for {symbol}.")
+        trade_status = getattr(trade, "orderStatus", None)
+        order_status = getattr(trade_status, "status", "")
+        if order_status != "Filled":
+            raise RuntimeError(
+                f"Order did not fill for {symbol}, status: {order_status}."
+            )
+
     def create_straddle(
         self,
         symbol: str,
