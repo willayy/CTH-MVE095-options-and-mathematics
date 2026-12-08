@@ -122,7 +122,7 @@ class TradingBot:
         if position_key in self.positions:
             return False
         within_window = self.is_within_expiration_window(
-            instrument, expiration_date, 23.5 * 3600.0, 24.5 * 3600.0
+            instrument, expiration_date, 24.0 * 3600.0, 24.5 * 3600.0
         )
         if not within_window:
             return False

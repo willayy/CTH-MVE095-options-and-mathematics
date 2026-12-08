@@ -773,6 +773,10 @@ def test_create_straddle_uses_expiration_contract_details_instead_of_chain_union
     order_state = MagicMock()
     order_state.initMarginChange = "100000.0"
     client.interactive_brokers.whatIfOrder.return_value = order_state
+    filled_trade = MagicMock()
+    filled_trade.isDone.return_value = True
+    filled_trade.orderStatus.status = "Filled"
+    client.interactive_brokers.placeOrder.return_value = filled_trade
 
     call_contract, put_contract, order_quantity = client.create_straddle(
         "ESTX50",
@@ -1047,3 +1051,150 @@ def test_get_total_unrealized_profit_and_loss_converts_mixed_currencies() -> Non
     total_profit_and_loss = client.get_total_unrealized_profit_and_loss()
 
     assert total_profit_and_loss == 115.0
+
+
+# AI-GENERATED TEST
+def test_neutralize_straddle_waits_until_orders_fill() -> None:
+    client = InteractiveBrokersClient("127.0.0.1", 7497, 10)
+    client.interactive_brokers = MagicMock()
+    call_contract = Option(
+        "ESTX50",
+        "20261209",
+        6330.0,
+        "C",
+        "EUREX",
+        currency="EUR",
+        conId=301,
+    )
+    put_contract = Option(
+        "ESTX50",
+        "20261209",
+        6105.0,
+        "P",
+        "EUREX",
+        currency="EUR",
+        conId=302,
+    )
+    call_trade = MagicMock()
+    call_trade.isDone.side_effect = [False, True]
+    call_trade.orderStatus.status = "Filled"
+    put_trade = MagicMock()
+    put_trade.isDone.side_effect = [False, False, True]
+    put_trade.orderStatus.status = "Filled"
+    client.interactive_brokers.placeOrder.side_effect = [call_trade, put_trade]
+
+    client.neutralize_straddle(call_contract, put_contract, 5)
+
+    assert client.interactive_brokers.placeOrder.call_count == 2
+    assert client.interactive_brokers.sleep.call_count == 3
+    client.interactive_brokers.cancelOrder.assert_not_called()
+
+
+# AI-GENERATED TEST
+def test_neutralize_straddle_raises_when_order_is_rejected() -> None:
+    client = InteractiveBrokersClient("127.0.0.1", 7497, 10)
+    client.interactive_brokers = MagicMock()
+    call_contract = Option(
+        "ESTX50",
+        "20261209",
+        6330.0,
+        "C",
+        "EUREX",
+        currency="EUR",
+        conId=301,
+    )
+    put_contract = Option(
+        "ESTX50",
+        "20261209",
+        6105.0,
+        "P",
+        "EUREX",
+        currency="EUR",
+        conId=302,
+    )
+    cancelled_trade = MagicMock()
+    cancelled_trade.isDone.return_value = True
+    cancelled_trade.orderStatus.status = "Cancelled"
+    filled_trade = MagicMock()
+    filled_trade.isDone.return_value = True
+    filled_trade.orderStatus.status = "Filled"
+    client.interactive_brokers.placeOrder.side_effect = [cancelled_trade, filled_trade]
+
+    with pytest.raises(RuntimeError):
+        client.neutralize_straddle(call_contract, put_contract, 5)
+
+    inactive_trade = MagicMock()
+    inactive_trade.isDone.return_value = True
+    inactive_trade.orderStatus.status = "Inactive"
+    client.interactive_brokers.placeOrder.side_effect = [filled_trade, inactive_trade]
+
+    with pytest.raises(RuntimeError):
+        client.neutralize_straddle(call_contract, put_contract, 5)
+
+    client.interactive_brokers.cancelOrder.assert_not_called()
+
+
+# AI-GENERATED TEST
+def test_neutralize_straddle_cancels_and_raises_on_order_timeout() -> None:
+    client = InteractiveBrokersClient("127.0.0.1", 7497, 10)
+    client.interactive_brokers = MagicMock()
+    call_contract = Option(
+        "ESTX50",
+        "20261209",
+        6330.0,
+        "C",
+        "EUREX",
+        currency="EUR",
+        conId=301,
+    )
+    put_contract = Option(
+        "ESTX50",
+        "20261209",
+        6105.0,
+        "P",
+        "EUREX",
+        currency="EUR",
+        conId=302,
+    )
+    pending_call_trade = MagicMock()
+    pending_call_trade.isDone.return_value = False
+    filled_put_trade = MagicMock()
+    filled_put_trade.isDone.return_value = True
+    filled_put_trade.orderStatus.status = "Filled"
+    client.interactive_brokers.placeOrder.side_effect = [
+        pending_call_trade,
+        filled_put_trade,
+    ]
+
+    with pytest.raises(RuntimeError):
+        client.neutralize_straddle(call_contract, put_contract, 5)
+
+    assert client.interactive_brokers.sleep.call_count == 60
+    client.interactive_brokers.cancelOrder.assert_called_once_with(
+        pending_call_trade.order
+    )
+
+
+# AI-GENERATED TEST
+def test_can_open_expiration_rejects_post_close_window_and_allows_pre_close() -> None:
+    instrument = Instrument("SPX", "CBOE", "USD")
+    bot = TradingBot(
+        [instrument],
+        "127.0.0.1",
+        7497,
+        10,
+        100000.0,
+        0.95,
+        0.995,
+        3.0,
+    )
+    bot.client = MagicMock()
+    bot.client.has_open_position.return_value = False
+
+    bot.client.get_seconds_until_expiration.return_value = 23.75 * 3600.0
+    post_close_allowed = bot.can_open_expiration(instrument, "20991119")
+    assert post_close_allowed is False
+
+    bot.client.get_seconds_until_expiration.return_value = 24.2 * 3600.0
+    pre_close_allowed = bot.can_open_expiration(instrument, "20991119")
+    assert pre_close_allowed is True
