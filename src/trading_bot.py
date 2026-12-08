@@ -97,7 +97,12 @@ class TradingBot:
         if open_straddle is None:
             return
         call_contract, put_contract, order_quantity = open_straddle
-        lower_price, upper_price = self.compute_price_bounds(instrument)
+        put_strike = float(put_contract.strike)
+        call_strike = float(call_contract.strike)
+        if put_strike < call_strike:
+            lower_price, upper_price = put_strike, call_strike
+        else:
+            lower_price, upper_price = self.compute_price_bounds(instrument)
         position_key = (instrument.symbol, expiration_date)
         self.positions[position_key] = Position(
             lower_price,
