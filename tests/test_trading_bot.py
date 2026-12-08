@@ -1,5 +1,5 @@
 import sys
-from datetime import datetime
+from datetime import datetime, timedelta, timezone
 from pathlib import Path
 from typing import cast
 from unittest.mock import MagicMock, patch
@@ -926,3 +926,36 @@ def test_get_seconds_until_expiration_skips_contract_details_for_far_future() ->
 
     assert seconds_until_expiration > 2 * 86400.0
     client.interactive_brokers.reqContractDetails.assert_not_called()
+
+
+# AI-GENERATED TEST
+def test_get_seconds_until_expiration_caches_near_term_contract_details() -> None:
+    client = InteractiveBrokersClient("127.0.0.1", 7497, 10)
+    client.interactive_brokers = MagicMock()
+    current_datetime = datetime.now(timezone.utc)
+    current_date = current_datetime.date()
+    one_day_offset = timedelta(days=1)
+    tomorrow_date = current_date + one_day_offset
+    tomorrow_expiration = tomorrow_date.strftime("%Y%m%d")
+    contract_details = MagicMock()
+    contract_details.realExpirationDate = tomorrow_expiration
+    contract_details.lastTradeTime = "16:00:00"
+    contract_details.timeZoneId = "UTC"
+    client.interactive_brokers.reqContractDetails.return_value = [contract_details]
+
+    first_remaining_seconds = client.get_seconds_until_expiration(
+        "SPX",
+        "CBOE",
+        "USD",
+        tomorrow_expiration,
+    )
+    second_remaining_seconds = client.get_seconds_until_expiration(
+        "SPX",
+        "CBOE",
+        "USD",
+        tomorrow_expiration,
+    )
+
+    assert first_remaining_seconds > 0.0
+    assert second_remaining_seconds > 0.0
+    client.interactive_brokers.reqContractDetails.assert_called_once()
