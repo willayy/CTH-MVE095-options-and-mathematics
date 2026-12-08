@@ -27,7 +27,7 @@ TRADING_MODE=paper
 Start the full stack (IB Gateway + Multi-Asset Trading Bot):
 
 ```bash
-docker compose -f docker/docker-compose.yml up -d --build
+docker compose --env-file .env -f docker/docker-compose.yml up -d --build
 ```
 
 ### 3. Monitor Logs
@@ -35,13 +35,13 @@ docker compose -f docker/docker-compose.yml up -d --build
 View real-time ping updates and trading events:
 
 ```bash
-docker compose -f docker/docker-compose.yml logs -f
+docker compose --env-file .env -f docker/docker-compose.yml logs -f
 ```
 
 ### 4. Stop the Bot
 
 ```bash
-docker compose -f docker/docker-compose.yml down
+docker compose --env-file .env -f docker/docker-compose.yml down
 ```
 
 ---

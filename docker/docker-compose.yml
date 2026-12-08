@@ -23,20 +23,24 @@ services:
       context: ..
       dockerfile: docker/Dockerfile
     restart: always
+    env_file:
+      - ../.env
     depends_on:
       - ib-gateway
     volumes:
       - /etc/localtime:/etc/localtime:ro
       - /etc/timezone:/etc/timezone:ro
       - ../data:/app/data
-    command: [
-      "python", "src/main.py",
-      "--host", "ib-gateway",
-      "--port", "4004",
-      "--client-id", "${INTERACTIVE_BROKERS_CLIENT_ID:-10}",
-      "--fixed-capital-amount", "${FIXED_CAPITAL_AMOUNT_DOLLARS:-100000.0}",
-      "--credibility-percentage", "${CREDIBILITY_INTERVAL_PERCENTAGE:-0.95}",
-      "--decay-factor", "${DECAY_FACTOR:-0.995}",
-      "--check-interval-seconds", "${CHECK_INTERVAL_SECONDS:-30.0}",
-      "SPX:CBOE:USD", "ESTX50:EUREX:EUR"
-    ]
+    command:
+      - sh
+      - -c
+      - >-
+        exec python src/main.py
+        --host ib-gateway
+        --port 4004
+        --client-id "$${INTERACTIVE_BROKERS_CLIENT_ID:-10}"
+        --fixed-capital-amount "$${FIXED_CAPITAL_AMOUNT_DOLLARS:-100000.0}"
+        --credibility-percentage "$${CREDIBILITY_INTERVAL_PERCENTAGE:-0.95}"
+        --decay-factor "$${DECAY_FACTOR:-0.995}"
+        --check-interval-seconds "$${CHECK_INTERVAL_SECONDS:-30.0}"
+        SPX:CBOE:USD ESTX50:EUREX:EUR
