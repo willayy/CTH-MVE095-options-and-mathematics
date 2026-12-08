@@ -1198,3 +1198,120 @@ def test_can_open_expiration_rejects_post_close_window_and_allows_pre_close() ->
     bot.client.get_seconds_until_expiration.return_value = 24.2 * 3600.0
     pre_close_allowed = bot.can_open_expiration(instrument, "20991119")
     assert pre_close_allowed is True
+
+
+# AI-GENERATED TEST
+def test_get_seconds_until_expiration_selects_weekly_trading_class() -> None:
+    client = InteractiveBrokersClient("127.0.0.1", 7497, 10)
+    client.interactive_brokers = MagicMock()
+    monthly_chain = MagicMock()
+    monthly_chain.exchange = "CBOE"
+    monthly_chain.tradingClass = "SPX"
+    monthly_chain.expirations = {"20261217", "20270115"}
+    weekly_chain = MagicMock()
+    weekly_chain.exchange = "CBOE"
+    weekly_chain.tradingClass = "SPXW"
+    weekly_chain.expirations = {"20261215", "20261216", "20261217", "20261218"}
+    client.interactive_brokers.reqSecDefOptParams.return_value = [
+        monthly_chain,
+        weekly_chain,
+    ]
+    contract_details = MagicMock()
+    contract_details.realExpirationDate = "20991217"
+    contract_details.lastTradeTime = "16:00:00"
+    contract_details.timeZoneId = "UTC"
+    client.interactive_brokers.reqContractDetails.return_value = [contract_details]
+
+    seconds_until_expiration = client.get_seconds_until_expiration(
+        "SPX",
+        "CBOE",
+        "USD",
+        "20261217",
+    )
+
+    assert seconds_until_expiration > 0.0
+    client.interactive_brokers.reqContractDetails.assert_called_once()
+    request_arguments = client.interactive_brokers.reqContractDetails.call_args.args
+    submitted_contract = request_arguments[0]
+    assert submitted_contract.symbol == "SPX"
+    assert submitted_contract.exchange == "CBOE"
+    assert submitted_contract.currency == "USD"
+    assert submitted_contract.lastTradeDateOrContractMonth == "20261217"
+    assert submitted_contract.tradingClass == "SPXW"
+
+
+# AI-GENERATED TEST
+def test_create_straddle_selects_weekly_trading_class() -> None:
+    def build_contract_detail(
+        strike_price: float,
+        option_right: str,
+        contract_identifier: int,
+    ) -> MagicMock:
+        detail = MagicMock()
+        detail.contract = Option(
+            "SPX",
+            "20261217",
+            strike_price,
+            option_right,
+            "CBOE",
+            currency="USD",
+            tradingClass="SPXW",
+            conId=contract_identifier,
+        )
+        return detail
+
+    client = InteractiveBrokersClient("127.0.0.1", 7497, 10)
+    client.interactive_brokers = MagicMock()
+    monthly_chain = MagicMock()
+    monthly_chain.exchange = "CBOE"
+    monthly_chain.tradingClass = "SPX"
+    monthly_chain.expirations = {"20261217", "20270115"}
+    weekly_chain = MagicMock()
+    weekly_chain.exchange = "CBOE"
+    weekly_chain.tradingClass = "SPXW"
+    weekly_chain.expirations = {"20261215", "20261216", "20261217", "20261218"}
+    client.interactive_brokers.reqSecDefOptParams.return_value = [
+        monthly_chain,
+        weekly_chain,
+    ]
+    low_call_detail = build_contract_detail(4900.0, "C", 101)
+    low_put_detail = build_contract_detail(4900.0, "P", 102)
+    high_call_detail = build_contract_detail(5100.0, "C", 201)
+    high_put_detail = build_contract_detail(5100.0, "P", 202)
+    client.interactive_brokers.reqContractDetails.return_value = [
+        low_call_detail,
+        low_put_detail,
+        high_call_detail,
+        high_put_detail,
+    ]
+    order_state = MagicMock()
+    order_state.initMarginChange = "50000.0"
+    client.interactive_brokers.whatIfOrder.return_value = order_state
+    filled_trade = MagicMock()
+    filled_trade.isDone.return_value = True
+    filled_trade.orderStatus.status = "Filled"
+    client.interactive_brokers.placeOrder.return_value = filled_trade
+
+    call_contract, put_contract, order_quantity = client.create_straddle(
+        "SPX",
+        "CBOE",
+        "USD",
+        "20261217",
+        100000.0,
+        4920.0,
+        5080.0,
+    )
+
+    client.interactive_brokers.reqContractDetails.assert_called_once()
+    request_arguments = client.interactive_brokers.reqContractDetails.call_args.args
+    submitted_contract = request_arguments[0]
+    assert submitted_contract.symbol == "SPX"
+    assert submitted_contract.exchange == "CBOE"
+    assert submitted_contract.currency == "USD"
+    assert submitted_contract.lastTradeDateOrContractMonth == "20261217"
+    assert submitted_contract.tradingClass == "SPXW"
+    assert call_contract.tradingClass == "SPXW"
+    assert put_contract.tradingClass == "SPXW"
+    assert call_contract.strike == 5100.0
+    assert put_contract.strike == 4900.0
+    assert order_quantity == 2

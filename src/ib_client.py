@@ -2,7 +2,7 @@ import copy
 import math
 from datetime import datetime
 from pathlib import Path
-from typing import cast
+from typing import Any, cast
 from zoneinfo import ZoneInfo
 
 import ib_async.wrapper
@@ -120,6 +120,35 @@ class InteractiveBrokersClient:
         )
         return underlying_contract, chains
 
+    def _select_option_chain(
+        self,
+        underlying_contract: Index,
+        chains: list,
+        expiration_date_string: str,
+    ) -> Any:
+        def compute_chain_priority(chain: Any) -> tuple[int, str]:
+            expiration_count = len(chain.expirations)
+            return -expiration_count, chain.tradingClass
+
+        matching_chains = [
+            chain for chain in chains if expiration_date_string in chain.expirations
+        ]
+        expiration_chains = matching_chains if matching_chains else chains
+        exchange_matching_chains = [
+            chain
+            for chain in expiration_chains
+            if chain.exchange == underlying_contract.exchange
+        ]
+        candidate_chains = (
+            exchange_matching_chains if exchange_matching_chains else expiration_chains
+        )
+        if not candidate_chains:
+            raise ValueError(
+                f"No option chains available for {underlying_contract.symbol}."
+            )
+        else:
+            return min(candidate_chains, key=compute_chain_priority)
+
     def get_upcoming_expirations(
         self,
         symbol: str,
@@ -153,14 +182,26 @@ class InteractiveBrokersClient:
         currency: str,
         expiration_date_string: str,
     ) -> float:
+        underlying_contract, chains = self.fetch_option_chains(
+            symbol, exchange, currency
+        )
+        selected_chain = self._select_option_chain(
+            underlying_contract, chains, expiration_date_string
+        )
         option_contract = Option(
-            symbol, expiration_date_string, exchange=exchange, currency=currency
+            underlying_contract.symbol,
+            expiration_date_string,
+            exchange=underlying_contract.exchange,
+            currency=underlying_contract.currency,
+            tradingClass=selected_chain.tradingClass,
         )
         expiration_datetime = self.get_expiration_datetime(option_contract)
         if expiration_datetime is None:
             return 0.0
-        current_time = datetime.now(expiration_datetime.tzinfo)
-        return (expiration_datetime - current_time).total_seconds()
+        else:
+            current_time = datetime.now(expiration_datetime.tzinfo)
+            remaining_duration = expiration_datetime - current_time
+            return remaining_duration.total_seconds()
 
     def is_contract_expired(self, contract: Option) -> bool:
         expiration_datetime = self.get_expiration_datetime(contract)
@@ -288,17 +329,8 @@ class InteractiveBrokersClient:
         underlying_contract, chains = self.fetch_option_chains(
             symbol, exchange, currency
         )
-        matching_chains = [
-            chain for chain in chains if expiration_date_string in chain.expirations
-        ]
-        fallback_chain = matching_chains[0] if matching_chains else chains[0]
-        selected_chain = next(
-            (
-                chain
-                for chain in matching_chains
-                if chain.exchange == underlying_contract.exchange
-            ),
-            fallback_chain,
+        selected_chain = self._select_option_chain(
+            underlying_contract, chains, expiration_date_string
         )
 
         option_query = Option(
